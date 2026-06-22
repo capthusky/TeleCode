@@ -5,7 +5,7 @@ from pathlib import Path
 import unittest
 
 from bridge.path_parser import PathParseError, parse_task_text
-
+from bridge.workspace_store import WorkspaceStore
 
 class PathParserTests(unittest.TestCase):
     def test_message_without_path_is_left_alone(self) -> None:
@@ -35,11 +35,52 @@ class PathParserTests(unittest.TestCase):
             self.assertEqual(result.cwd, str(repo_path))
             self.assertEqual(result.prompt, "check and summarize it")
 
-    def test_multiple_paths_are_rejected(self) -> None:
-        with tempfile.TemporaryDirectory() as first_dir, tempfile.TemporaryDirectory() as second_dir:
-            text = f"compare {first_dir} and {second_dir}"
-            with self.assertRaisesRegex(PathParseError, "exactly one folder path"):
-                parse_task_text(text)
+    def test_workspace_alias_is_removed_from_prompt(self) -> None:
+        store = WorkspaceStore.from_mapping(
+            {
+                "workspaces": {
+                    "repo": {
+                        "path": "/workspaces/repo",
+                        "description": "Main repo",
+                    }
+                }
+            }
+        )
+
+        result = parse_task_text("inspect @repo and summarize it", store)
+
+        self.assertEqual(result.cwd, "/workspaces/repo")
+        self.assertEqual(result.workspace_alias, "repo")
+        self.assertEqual(result.prompt, "inspect and summarize it")
+
+    def test_unknown_workspace_alias_is_rejected(self) -> None:
+        store = WorkspaceStore.from_mapping({"workspaces": {"repo": {"path": "/workspaces/repo"}}})
+        with self.assertRaisesRegex(PathParseError, "Unknown workspace alias"):
+            parse_task_text("inspect @docs and summarize it", store)
+
+    def test_multiple_targets_are_rejected(self) -> None:
+        with tempfile.TemporaryDirectory() as temp_dir:
+            repo_path = Path(temp_dir) / "repo"
+            repo_path.mkdir()
+            store = WorkspaceStore.from_mapping({"workspaces": {"docs": {"path": "/workspaces/docs"}}})
+            text = f"compare @docs and {repo_path}"
+            with self.assertRaisesRegex(PathParseError, "exactly one folder path or workspace alias"):
+                parse_task_text(text, store)
+
+    def test_default_workspace_is_used_when_configured(self) -> None:
+        store = WorkspaceStore.from_mapping(
+            {
+                "defaultWorkspace": "repo",
+                "workspaces": {
+                    "repo": {"path": "/workspaces/repo"}
+                },
+            }
+        )
+
+        result = parse_task_text("run the tests", store)
+        self.assertEqual(result.cwd, "/workspaces/repo")
+        self.assertEqual(result.workspace_alias, "repo")
+        self.assertEqual(result.prompt, "run the tests")
 
     def test_missing_folder_is_rejected(self) -> None:
         missing = Path(tempfile.gettempdir()) / "definitely-missing-codex-folder"
@@ -55,7 +96,6 @@ class PathParserTests(unittest.TestCase):
 
             with self.assertRaisesRegex(PathParseError, "not a folder"):
                 parse_task_text(text)
-
 
 if __name__ == "__main__":
     unittest.main()

@@ -1,0 +1,16 @@
+{
+  "version": 1,
+  "defaultWorkspace": null,
+  "workspaces": {
+    "repo": {
+      "path": "/workspaces/repo",
+      "hostPath": "C:\\Users\\YourName\\Desktop\\Coding\\repo",
+      "description": "Main project repository"
+    },
+    "docs": {
+      "path": "/workspaces/docs",
+      "hostPath": "C:\\Users\\YourName\\Documents",
+      "description": "General documents workspace"
+    }
+  }
+}

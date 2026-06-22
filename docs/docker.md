@@ -1,46 +1,63 @@
-# TeleCode Docker Notes
+# TeleCode Docker Details
 
-## Current state in v1
+## Primary runtime
 
-TeleCode v1 is only partly containerized.
-
-Container-friendly:
-
-- `n8n`
-- the exported TeleCode workflows
-- helper scripts for importing those workflows
-
-Host-local only:
-
-- the TeleCode bridge
-- the installed Codex CLI on Windows
-
-That means the included Docker assets are for the `n8n` side, not for the Codex bridge itself.
-
-## Included assets
-
-- [`docker/telecode-n8n/Dockerfile`](../docker/telecode-n8n/Dockerfile)
-- [`docker/telecode-n8n/telecode-entrypoint.sh`](../docker/telecode-n8n/telecode-entrypoint.sh)
-- [`docker-compose.example.yml`](../docker-compose.example.yml)
-
-## Build the image
+TeleCode v2 is meant to be run with:
 
 ```powershell
-docker build -f .\docker\telecode-n8n\Dockerfile -t your-dockerhub-user\telecode-n8n:latest .
+docker compose up -d
 ```
 
-## Push the image
+## Services in `docker-compose.yml`
 
-```powershell
-docker push your-dockerhub-user\telecode-n8n:latest
+- `postgres` - database for `n8n`
+- `n8n` - Telegram-facing workflow runtime
+- `telecode-bridge` - FastAPI bridge plus Codex CLI runtime
+
+## Persisted data
+
+Docker volumes:
+
+- `telecode_postgres_data`
+- `telecode_n8n_data`
+- `telecode_codex_home`
+
+Host-mounted directories:
+
+- `./config`
+- `./data/history`
+- `./data/state`
+- `./data/default-workspace`
+- workspace mounts generated into `docker-compose.override.yml`
+
+## Bridge image
+
+The bridge image is built from [`docker/telecode-bridge/Dockerfile`](../docker/telecode-bridge/Dockerfile).
+
+It installs:
+
+- Python
+- bridge dependencies from `bridge/requirements.txt`
+- Node.js
+- the Codex CLI through `npm`
+
+## n8n image
+
+The `n8n` image is still built from [`docker/telecode-n8n/Dockerfile`](../docker/telecode-n8n/Dockerfile) so the TeleCode workflows can be bundled and auto-imported on first boot.
+
+## Workspace mounting strategy
+
+The base compose file does not hardcode your personal folders.
+
+Instead, `scripts/init-telecode.ps1` generates `docker-compose.override.yml` with alias-specific bind mounts, for example:
+
+```yaml
+services:
+  telecode-bridge:
+    volumes:
+      - type: bind
+        source: 'C:\Users\YourName\Desktop\Coding\repo'
+        target: '/workspaces/repo'
 ```
 
-## Pull and run later
-
-Once published, others can pull the `n8n` side with:
-
-```powershell
-docker pull your-dockerhub-user\telecode-n8n:latest
-```
-
-They still need to run the local Windows TeleCode bridge separately on the same machine that has Codex installed.
+That is what allows Telegram messages like `inspect @repo and summarize it` to work inside the bridge container.

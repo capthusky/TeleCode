@@ -16,3 +16,6 @@ bridge/.mypy_cache/
 bridge/.coverage
 bridge/__pycache__/
 bridge/tests/__pycache__/
+config/workspaces.json
+docker-compose.override.yml
+data/

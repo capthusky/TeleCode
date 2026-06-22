@@ -1,55 +1,77 @@
 # TeleCode Bridge
 
-This bridge runs on Windows next to Codex and gives `n8n` workflows a simple HTTP API for Telegram-driven Codex tasks.
+The TeleCode bridge is the service that turns Telegram tasks into Codex turns and sends cleaned-up events back to `n8n`.
+
+In TeleCode v2, the bridge is expected to run inside Docker together with Codex CLI. The older Windows-local bridge model is still documented as legacy setup, but it is no longer the preferred product direction.
 
 ## What it does
 
-- keeps one long-lived `codex app-server --stdio` process
-- preserves a single Codex thread by default
-- supports `/new` to export the old handoff, delete the old Codex thread, and reset the saved thread
-- supports `/stop` to interrupt the active turn immediately without creating a new thread
-- interrupts the active turn when a new Telegram task arrives
-- strips at most one Windows folder path from the message and uses it only for that turn
-- posts normalized events back to `n8n`
+- keeps one long-lived `codex app-server --stdio` connection
+- preserves one persistent Codex thread per Telegram chat by default
+- supports `/new` to interrupt if needed, export the handoff, delete the old Codex thread, and reset saved state
+- supports `/stop` to interrupt the active run immediately without creating a new thread
+- supports `/workspaces`, `/where`, and `/help`
+- interrupts the active turn when a newer Telegram task arrives
+- resolves a workspace alias like `@repo` in v2/container mode
+- still accepts at most one direct Windows path in v1/local mode
+- writes plain Markdown handoff files to a host-mounted folder
+- posts normalized callback events back to `n8n`
+
+## Main HTTP endpoints
+
+- `POST /telegram-task`
+- `GET /healthz`
+- `GET /workspaces`
+- `GET /history/current`
+
+For local smoke tests without a real Telegram bot token, the bridge also exposes:
+
+- `POST /mock-telegram/sendMessage`
+- `GET /mock-telegram/messages`
+- `DELETE /mock-telegram/messages`
 
 ## Environment
 
-Copy `bridge/.env.example` to a local `.env` file or set the variables in PowerShell before starting the bridge.
+Preferred v2 environment variables:
 
-- `TELEGRAM_OWNER_USER_ID`: only this Telegram user can submit tasks
-- `N8N_CALLBACK_URL`: the `n8n` webhook that receives bridge events
-- `N8N_CALLBACK_SECRET`: shared secret sent as `x-codex-bridge-secret`
-- `CODEX_CLI_PATH`: full path to `codex.exe`
-- `CODEX_LAUNCH_CWD`: neutral workspace used when Telegram does not specify a folder
-- `CODEX_TELEGRAM_HISTORY_DIR`: local folder where handoff files are exported
-- `BRIDGE_PORT`: local bridge port
+- `TELEGRAM_OWNER_USER_ID`
+- `N8N_CALLBACK_URL`
+- `N8N_CALLBACK_SECRET`
+- `CODEX_CLI_PATH`
+- `TELECODE_LAUNCH_CWD`
+- `TELECODE_HISTORY_DIR`
+- `TELECODE_STATE_DIR`
+- `TELECODE_WORKSPACES_FILE`
+- `BRIDGE_PORT`
 
-## Start
+The bridge still accepts a few older v1-compatible fallbacks such as `CODEX_LAUNCH_CWD` and `CODEX_TELEGRAM_HISTORY_DIR`, but new setups should use the `TELECODE_*` names.
+
+## Normal startup
+
+From the repo root, the intended v2 startup path is:
+
+```powershell
+docker compose up -d
+```
+
+If you want to run only the bridge during local development, you can still start it directly after installing [`bridge/requirements.txt`](./requirements.txt).
+
+## History export
+
+Every Telegram-driven thread is exported as plain files on the host filesystem.
+
+Per chat, TeleCode keeps:
+
+- a readable per-thread handoff file such as `chat-<chatId>/<short-topic>.md`
+- `LATEST.md` as the stable latest pointer
+- `latest.json` as machine-readable metadata
+
+The short topic filename is intentionally capped so the handoff stays easy to browse in Explorer.
+
+## Tests
 
 From the repo root:
 
 ```powershell
-powershell -ExecutionPolicy Bypass -File .\scripts\start-telecode-bridge.ps1
+py -3 -m unittest bridge.tests.test_bridge_commands bridge.tests.test_path_parser bridge.tests.test_history_store bridge.tests.test_workspace_store
 ```
-
-The bridge binds to `127.0.0.1` only. If `n8n` runs in Docker, it should call the bridge through `http://host.docker.internal:<port>`.
-
-Repeated bridge starts are single-instance. The startup script stops older bridge `uvicorn` processes for the configured port before launching the new one and waits for `GET /healthz` to become ready.
-
-## Local history export
-
-Every Telegram-driven thread is exported locally so the conversation can be reopened later from Codex.
-
-- per-thread handoff snapshot: `chat-<chatId>/<short-topic>.md`
-- stable latest handoff pointer: `chat-<chatId>/LATEST.md`
-- stable latest metadata pointer: `chat-<chatId>/latest.json`
-
-The short topic file name stays readable and is capped at 30 characters before `.md`.
-
-## Local smoke mode
-
-The `n8n` workflows fall back to a bridge-hosted mock Telegram sink when `TELEGRAM_BOT_TOKEN` is not available in the `n8n` container.
-
-- mocked send endpoint: `POST /mock-telegram/sendMessage`
-- inspect captured messages: `GET /mock-telegram/messages`
-- clear captured messages: `DELETE /mock-telegram/messages`

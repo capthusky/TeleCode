@@ -18,6 +18,7 @@ from pydantic import BaseModel
 
 from bridge.history_store import HistoryStore, ThreadHandoff, build_topic_slug, build_topic_title
 from bridge.path_parser import PathParseError, ParsedTask, parse_task_text
+from bridge.workspace_store import WorkspaceStore
 
 
 LOGGER = logging.getLogger("telecode_bridge")
@@ -53,14 +54,31 @@ class BridgeConfig:
     history_dir: Path
     port: int
     state_dir: Path
+    workspaces_file: Path
 
     @classmethod
     def from_env(cls) -> "BridgeConfig":
         repo_root = Path(__file__).resolve().parent.parent
-        state_dir = Path(os.getenv("CODEX_TELEGRAM_STATE_DIR", repo_root / "bridge" / ".state"))
+        state_dir = Path(
+            os.getenv("TELECODE_STATE_DIR")
+            or os.getenv("CODEX_TELEGRAM_STATE_DIR")
+            or str(repo_root / "bridge" / ".state")
+        )
         default_launch_cwd = Path.home() / "Documents" / "TeleCode" / "default-workspace"
-        launch_cwd = Path(os.getenv("CODEX_LAUNCH_CWD", str(default_launch_cwd)))
-        history_dir = Path(os.getenv("CODEX_TELEGRAM_HISTORY_DIR", str(launch_cwd.parent / "history")))
+        launch_cwd = Path(
+            os.getenv("TELECODE_LAUNCH_CWD")
+            or os.getenv("CODEX_LAUNCH_CWD")
+            or str(default_launch_cwd)
+        )
+        history_dir = Path(
+            os.getenv("TELECODE_HISTORY_DIR")
+            or os.getenv("CODEX_TELEGRAM_HISTORY_DIR")
+            or str(launch_cwd.parent / "history")
+        )
+        workspaces_file = Path(
+            os.getenv("TELECODE_WORKSPACES_FILE")
+            or str(repo_root / "config" / "workspaces.json")
+        )
         return cls(
             owner_user_id=str(os.getenv("TELEGRAM_OWNER_USER_ID", "")).strip(),
             callback_url=str(os.getenv("N8N_CALLBACK_URL", "")).strip(),
@@ -70,6 +88,7 @@ class BridgeConfig:
             history_dir=history_dir,
             port=int(os.getenv("BRIDGE_PORT", "8787")),
             state_dir=state_dir,
+            workspaces_file=workspaces_file,
         )
 
 
@@ -260,6 +279,7 @@ class BridgeService:
         self.client = AppServerClient(config.cli_path, config.launch_cwd)
         self.client.notification_handler = self._handle_notification
         self.history = HistoryStore(config.history_dir)
+        self.workspace_store = WorkspaceStore.from_file(config.workspaces_file)
         self.http = httpx.AsyncClient(timeout=30, follow_redirects=True)
         self.state_file = config.state_dir / "bridge-state.json"
         self.op_lock = asyncio.Lock()
@@ -401,6 +421,68 @@ class BridgeService:
         self._remember_recent_message(thread_id, f"System ({stage})", note)
         self._write_handoff(thread_id)
 
+    async def _send_command_text(
+        self,
+        *,
+        chat_id: str,
+        text: str,
+        thread_id: str | None = None,
+    ) -> TelegramTaskResponse:
+        await self._emit_callback(
+            {
+                "eventType": "assistant_message",
+                "chatId": chat_id,
+                "runId": None,
+                "threadId": thread_id,
+                "text": text,
+            }
+        )
+        return TelegramTaskResponse(accepted=True, mode="command_only")
+
+    def _build_help_text(self) -> str:
+        return (
+            "TeleCode commands:\n"
+            "/new - reset the current conversation and start fresh on the next message\n"
+            "/stop - interrupt the active run but keep the same conversation\n"
+            "/workspaces - list configured workspace aliases\n"
+            "/where - show the current or most recent workspace\n\n"
+            "Workspace syntax:\n"
+            "Use @alias in a message, for example: inspect @repo and summarize it"
+        )
+
+    def _build_workspaces_text(self) -> str:
+        entries = self.workspace_store.describe()
+        if not entries:
+            return "No workspace aliases are configured yet."
+
+        lines = ["Available workspaces:"]
+        for entry in entries:
+            line = f"- @{entry['alias']} -> {entry['path']}"
+            if entry.get("description"):
+                line += f" ({entry['description']})"
+            lines.append(line)
+
+        if self.workspace_store.default_alias:
+            lines.append("")
+            lines.append(f"Default workspace: @{self.workspace_store.default_alias}")
+
+        return "\n".join(lines)
+
+    def _build_where_text(self) -> str:
+        current_cwd: str | None = None
+        if self.active_turn_id and self.active_turn_id in self.turn_contexts:
+            current_cwd = self.turn_contexts[self.active_turn_id].cwd
+        elif self.saved_thread_id and self.saved_thread_id in self.thread_exports:
+            current_cwd = self.thread_exports[self.saved_thread_id].last_cwd
+
+        if current_cwd:
+            return f"Current workspace: {current_cwd}"
+        if self.workspace_store.default_alias:
+            entry = self.workspace_store.resolve(self.workspace_store.default_alias)
+            if entry is not None:
+                return f"No active workspace override. Default workspace is @{entry.alias} -> {entry.path}"
+        return "No workspace is currently selected."
+
     async def handle_task(self, request: TelegramTaskRequest) -> TelegramTaskResponse:
         if self.config.owner_user_id and str(request.userId).strip() != self.config.owner_user_id:
             return TelegramTaskResponse(
@@ -426,9 +508,15 @@ class BridgeService:
                 }
             )
             return TelegramTaskResponse(accepted=True, mode="stop_only")
+        if message_text == "/help":
+            return await self._send_command_text(chat_id=str(request.chatId), text=self._build_help_text(), thread_id=self.saved_thread_id)
+        if message_text == "/workspaces":
+            return await self._send_command_text(chat_id=str(request.chatId), text=self._build_workspaces_text(), thread_id=self.saved_thread_id)
+        if message_text == "/where":
+            return await self._send_command_text(chat_id=str(request.chatId), text=self._build_where_text(), thread_id=self.saved_thread_id)
 
         try:
-            parsed = parse_task_text(message_text)
+            parsed = parse_task_text(message_text, self.workspace_store)
         except PathParseError as exc:
             return TelegramTaskResponse(accepted=False, mode="error", error=str(exc))
 
@@ -872,8 +960,17 @@ async def healthz() -> dict[str, Any]:
         "activeTurnId": SERVICE.active_turn_id,
         "mockTelegramCount": len(SERVICE.mock_telegram_messages),
         "historyRoot": str(SERVICE.history.root_dir),
+        "workspacesFile": str(SERVICE.config.workspaces_file),
+        "workspaceAliases": SERVICE.workspace_store.aliases(),
+        "defaultWorkspaceAlias": SERVICE.workspace_store.default_alias,
     }
 
+@app.get("/workspaces")
+async def workspaces() -> dict[str, Any]:
+    return {
+        "defaultWorkspace": SERVICE.workspace_store.default_alias,
+        "workspaces": SERVICE.workspace_store.describe(),
+    }
 
 @app.get("/history/current")
 async def history_current() -> dict[str, Any]:
@@ -914,7 +1011,6 @@ async def history_current() -> dict[str, Any]:
         "latestHandoffPath": None,
         "latestMetadataPath": None,
     }
-
 
 @app.post("/telegram-task", response_model=TelegramTaskResponse)
 async def telegram_task(request: TelegramTaskRequest) -> TelegramTaskResponse:

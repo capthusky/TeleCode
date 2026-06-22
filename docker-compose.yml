@@ -1,0 +1,78 @@
+services:
+  postgres:
+    image: postgres:16-alpine
+    restart: unless-stopped
+    environment:
+      POSTGRES_DB: ${TELECODE_POSTGRES_DB:-telecode}
+      POSTGRES_USER: ${TELECODE_POSTGRES_USER:-telecode}
+      POSTGRES_PASSWORD: ${TELECODE_POSTGRES_PASSWORD:-telecode}
+    volumes:
+      - telecode_postgres_data:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U ${TELECODE_POSTGRES_USER:-telecode} -d ${TELECODE_POSTGRES_DB:-telecode}"]
+      interval: 10s
+      timeout: 5s
+      retries: 10
+
+  n8n:
+    build:
+      context: .
+      dockerfile: docker/telecode-n8n/Dockerfile
+    restart: unless-stopped
+    depends_on:
+      postgres:
+        condition: service_healthy
+    ports:
+      - "${TELECODE_N8N_PORT:-5678}:5678"
+    environment:
+      DB_TYPE: postgresdb
+      DB_POSTGRESDB_HOST: postgres
+      DB_POSTGRESDB_DATABASE: ${TELECODE_POSTGRES_DB:-telecode}
+      DB_POSTGRESDB_USER: ${TELECODE_POSTGRES_USER:-telecode}
+      DB_POSTGRESDB_PASSWORD: ${TELECODE_POSTGRES_PASSWORD:-telecode}
+      N8N_ENCRYPTION_KEY: ${N8N_ENCRYPTION_KEY}
+      N8N_HOST: 0.0.0.0
+      N8N_PORT: 5678
+      WEBHOOK_URL: ${TELECODE_PUBLIC_BASE_URL}
+      N8N_EDITOR_BASE_URL: ${TELECODE_PUBLIC_BASE_URL}
+      GENERIC_TIMEZONE: ${TELECODE_TIMEZONE:-UTC}
+      TELEGRAM_OWNER_USER_ID: ${TELEGRAM_OWNER_USER_ID}
+      TELEGRAM_BOT_TOKEN: ${TELEGRAM_BOT_TOKEN:-}
+      N8N_CALLBACK_SECRET: ${N8N_CALLBACK_SECRET}
+      TELECODE_BRIDGE_URL: http://telecode-bridge:8787
+      TELECODE_AUTO_IMPORT: "1"
+    volumes:
+      - telecode_n8n_data:/home/node/.n8n
+
+  telecode-bridge:
+    build:
+      context: .
+      dockerfile: docker/telecode-bridge/Dockerfile
+    restart: unless-stopped
+    depends_on:
+      - n8n
+    ports:
+      - "${TELECODE_BRIDGE_PORT:-8787}:8787"
+    stdin_open: true
+    tty: true
+    environment:
+      TELEGRAM_OWNER_USER_ID: ${TELEGRAM_OWNER_USER_ID}
+      N8N_CALLBACK_URL: http://n8n:5678/webhook/telecode-telegram-events
+      N8N_CALLBACK_SECRET: ${N8N_CALLBACK_SECRET}
+      CODEX_CLI_PATH: codex
+      TELECODE_LAUNCH_CWD: /data/default-workspace
+      TELECODE_HISTORY_DIR: /data/history
+      TELECODE_STATE_DIR: /data/state
+      TELECODE_WORKSPACES_FILE: /config/workspaces.json
+      BRIDGE_PORT: 8787
+    volumes:
+      - telecode_codex_home:/root/.codex
+      - ./config:/config
+      - ./data/history:/data/history
+      - ./data/state:/data/state
+      - ./data/default-workspace:/data/default-workspace
+
+volumes:
+  telecode_postgres_data:
+  telecode_n8n_data:
+  telecode_codex_home:

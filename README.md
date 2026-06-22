@@ -1,65 +1,85 @@
 # TeleCode
 
-TeleCode lets you send a Telegram message, route it through `n8n`, hand it to Codex, and receive clean progress updates and a final answer back in the same chat.
+TeleCode gives you a Telegram front-end for Codex.
 
-It is built for people who want a practical Telegram front-end for Codex without exposing raw reasoning or tool chatter to the user.
+A Telegram message comes into `n8n`, TeleCode hands it to Codex, and the bot sends clean assistant updates and a final answer back to the same chat. You keep persistent thread behavior, interruption, and readable Markdown handoff files without exposing raw reasoning or tool chatter.
 
-## What it does
+## TeleCode v2 goal
 
-- keeps one persistent Codex conversation by default
-- continues the same Telegram chat until you send `/new`
-- supports `/stop` to halt the current run without resetting the thread
-- interrupts an older run when a newer Telegram message arrives
-- optionally detects one Windows folder path inside the message and applies it only to that turn
-- sends assistant-facing progress and final messages back to Telegram
-- writes readable local Markdown handoffs for each Telegram-driven thread
+The preferred TeleCode v2 runtime is:
 
-## Architecture
+- one-time setup with `init-telecode.ps1`
+- then normal operation with `docker compose up -d`
 
-TeleCode v1 is a hybrid setup:
+TeleCode v2 is designed around:
 
-1. `n8n` handles Telegram webhooks and outbound Telegram replies
-2. the TeleCode bridge runs on Windows next to your local Codex install
-3. the bridge talks to `codex app-server --stdio`
+- `n8n` in Docker
+- PostgreSQL in Docker
+- the TeleCode bridge in Docker
+- Codex CLI inside the bridge container
+- host-mounted Markdown handoffs
+- host-mounted workspace aliases
 
-This means `n8n` can run in Docker, but the bridge still runs locally on the machine that has Codex installed.
+## Current status
+
+This repo now contains both:
+
+- a v1 hybrid implementation that runs the bridge locally on Windows
+- a v2 Compose-first architecture scaffold for the portable product direction
+
+## Recommended v2 quick start
+
+1. Copy [`.env.example`](./.env.example) to `.env`, or let the init script create it.
+2. Run the initializer:
+
+```powershell
+powershell -ExecutionPolicy Bypass -File .\scripts\init-telecode.ps1 -PublicBaseUrl https://your-public-n8n-url -TelegramOwnerUserId 123456789 -Workspace 'repo=C:\Users\YourName\Desktop\Coding\repo'
+```
+
+3. Build the stack:
+
+```powershell
+docker compose build
+```
+
+4. Authenticate Codex once inside the bridge container:
+
+```powershell
+docker compose run --rm telecode-bridge codex
+```
+
+5. Start everything:
+
+```powershell
+docker compose up -d
+```
+
+## Workspace syntax
+
+TeleCode v2 supports explicit workspace aliases inside Telegram messages.
+
+Example:
+
+```text
+inspect @repo and summarize the failing tests
+```
+
+Useful commands:
+
+- `/new` - reset the conversation and start fresh on the next message
+- `/stop` - interrupt the active run but keep the same conversation
+- `/workspaces` - list configured workspace aliases
+- `/where` - show the current or most recent workspace
+- `/help` - show TeleCode command usage
 
 ## Repo layout
 
-- [`bridge/`](./bridge) - FastAPI bridge service, path parsing, history export, tests
-- [`scripts/`](./scripts) - workflow generation/import helpers and bridge startup scripts
-- [`workflows/Utilities/`](./workflows/Utilities) - importable n8n workflow JSON for TeleCode ingress and events
-- [`docs/`](./docs) - setup, architecture, and Docker notes
-- [`docker/`](./docker) - packaging assets for the `n8n` side
-
-## Quick start
-
-1. Prepare your Telegram bot and note its token.
-2. Make sure your `n8n` instance is reachable by Telegram through a public HTTPS URL.
-3. Copy [`bridge/.env.example`](./bridge/.env.example) to `bridge/.env` and fill in the values.
-4. Import the TeleCode workflows into `n8n`:
-
-```powershell
-powershell -ExecutionPolicy Bypass -File .\scripts\import-telecode-workflows.ps1
-```
-
-5. Point Telegram at your ingress webhook:
-
-```powershell
-powershell -ExecutionPolicy Bypass -File .\scripts\set-telecode-webhook.ps1 -BotToken <your-bot-token> -IngressWebhookUrl https://your-public-n8n-url/webhook/telecode-telegram-ingress
-```
-
-6. Start the local bridge:
-
-```powershell
-powershell -ExecutionPolicy Bypass -File .\scripts\start-telecode-bridge.ps1
-```
-
-## Commands
-
-- normal message: continue the current TeleCode thread, or create one if none exists
-- `/new`: export the old handoff, delete the old Codex thread, and make the next normal message start fresh
-- `/stop`: interrupt the active turn immediately and keep the same thread for the next message
+- [`docker-compose.yml`](./docker-compose.yml) - main v2 runtime stack
+- [`config/workspaces.example.json`](./config/workspaces.example.json) - sample workspace alias config
+- [`scripts/init-telecode.ps1`](./scripts/init-telecode.ps1) - one-time setup helper
+- [`bridge/`](./bridge) - FastAPI bridge, path parsing, history export, tests
+- [`workflows/Utilities/`](./workflows/Utilities) - exact n8n workflow exports for TeleCode ingress and events
+- [`docs/`](./docs) - architecture, host layout, setup, and legacy notes
 
 ## Included n8n flows
 
@@ -68,8 +88,10 @@ This repo includes the exact workflow exports used by TeleCode:
 - [`TeleCode Ingress.json`](./workflows/Utilities/TeleCode%20Ingress.json)
 - [`TeleCode Events.json`](./workflows/Utilities/TeleCode%20Events.json)
 
-## More docs
+## Docs
 
-- [`docs/setup.md`](./docs/setup.md)
-- [`docs/architecture.md`](./docs/architecture.md)
-- [`docs/docker.md`](./docs/docker.md)
+- [`docs/setup.md`](./docs/setup.md) - v2 Compose-first setup
+- [`docs/host-layout.md`](./docs/host-layout.md) - host folders, volumes, and workspace mapping
+- [`docs/architecture.md`](./docs/architecture.md) - system behavior and lifecycle
+- [`docs/docker.md`](./docs/docker.md) - image/build/runtime details
+- [`docs/setup-v1.md`](./docs/setup-v1.md) - legacy v1 local-bridge setup

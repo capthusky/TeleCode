@@ -3,9 +3,9 @@ import path from "node:path";
 
 const repoRoot = process.cwd();
 const workflowsDir = path.join(repoRoot, "workflows", "Utilities");
-const bridgeBaseExpr = "={{($env.CODEX_TELEGRAM_BRIDGE_URL || 'http://host.docker.internal:8787').replace(/\\/$/, '')}}";
-const bridgeTaskUrlExpr = "={{(($env.CODEX_TELEGRAM_BRIDGE_URL || 'http://host.docker.internal:8787').replace(/\\/$/, '')) + '/telegram-task'}}";
-const telegramSendUrlExpr = "={{$env.TELEGRAM_BOT_TOKEN ? ('https://api.telegram.org/bot' + $env.TELEGRAM_BOT_TOKEN + '/sendMessage') : ((($env.CODEX_TELEGRAM_BRIDGE_URL || 'http://host.docker.internal:8787').replace(/\\/$/, '')) + '/mock-telegram/sendMessage')}}";
+const bridgeBaseExpr = "={{($env.TELECODE_BRIDGE_URL || $env.CODEX_TELEGRAM_BRIDGE_URL || 'http://host.docker.internal:8787').replace(/\\/$/, '')}}";
+const bridgeTaskUrlExpr = "={{(($env.TELECODE_BRIDGE_URL || $env.CODEX_TELEGRAM_BRIDGE_URL || 'http://host.docker.internal:8787').replace(/\\/$/, '')) + '/telegram-task'}}";
+const telegramSendUrlExpr = "={{$env.TELEGRAM_BOT_TOKEN ? ('https://api.telegram.org/bot' + $env.TELEGRAM_BOT_TOKEN + '/sendMessage') : ((($env.TELECODE_BRIDGE_URL || $env.CODEX_TELEGRAM_BRIDGE_URL || 'http://host.docker.internal:8787').replace(/\\/$/, '')) + '/mock-telegram/sendMessage')}}";
 
 function writeWorkflow(fileName, workflow) {
   const targetPath = path.join(workflowsDir, fileName);

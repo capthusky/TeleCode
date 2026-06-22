@@ -1,56 +1,55 @@
 # TeleCode Architecture
 
-## Overview
+## v2 runtime model
 
-TeleCode has two main runtime pieces:
+TeleCode v2 is designed as a Compose-first stack:
 
-1. `n8n` receives Telegram webhooks and sends Telegram replies
-2. the local Windows bridge talks to `codex app-server --stdio` and manages thread lifecycle
-
-This split is deliberate in v1. `n8n` is easy to containerize and share. The bridge stays local because it launches the installed Codex CLI on the host machine.
+1. `postgres`
+2. `n8n`
+3. `telecode-bridge`
+4. Codex CLI inside the bridge container
 
 ## Message lifecycle
 
 1. Telegram posts an update to the TeleCode ingress webhook in `n8n`
 2. `TeleCode Ingress` extracts `chatId`, `userId`, `messageId`, and `text`
-3. `n8n` forwards that payload to `POST /telegram-task` on the local bridge
-4. the bridge parses the message, handles `/new` or `/stop` if needed, and starts or resumes a Codex turn
-5. Codex sends app-server events back over stdio
-6. the bridge filters those events and emits normalized callbacks such as:
-   - `task_accepted`
-   - `assistant_message`
-   - `task_completed`
-   - `task_interrupted`
-   - `task_failed`
-7. `TeleCode Events` receives the callback and sends a clean Telegram message back to the user
+3. `n8n` forwards that payload to `POST /telegram-task` on the bridge
+4. the bridge resolves either:
+   - a workspace alias like `@repo`
+   - a direct Windows folder path in v1/local mode
+   - or no workspace override
+5. the bridge starts or resumes a Codex turn through `codex app-server --stdio`
+6. the bridge filters the event stream and emits normalized callback events
+7. `TeleCode Events` sends Telegram-visible assistant messages back to the chat
 
-## Thread model
+## Thread behavior
 
-TeleCode uses one persistent Codex thread by default for each Telegram chat.
+TeleCode keeps one persistent Codex thread per Telegram chat by default.
 
 - normal message: continue the same thread
-- `/new`: interrupt if needed, export handoff, delete the old Codex thread, then clear saved state
-- `/stop`: interrupt immediately but keep the same thread alive for the next message
+- `/new`: interrupt if needed, export the handoff, delete the old Codex thread, then clear saved state
+- `/stop`: interrupt immediately but keep the same thread alive
 - new message during an active run: interrupt the older run and replace it with the newer task
 
-## Folder model
+## Workspace behavior
 
-A Telegram message may optionally include one Windows folder path.
+TeleCode v2 prefers explicit aliases rather than arbitrary raw host paths.
 
-- quoted absolute path with spaces is supported
-- unquoted absolute path without spaces is supported
-- more than one path is rejected
-- invalid or missing folders are rejected before Codex is called
-- the detected folder applies only to that one turn and is not sticky
+Examples:
 
-## History model
+- `inspect @repo and summarize it`
+- `fix @docs formatting`
 
-TeleCode writes local Markdown handoffs for Telegram-driven conversations.
+This is better for a product because the bridge container only sees mounted folders that were intentionally declared during setup.
 
-Per chat, it keeps:
+## History behavior
+
+Handoffs remain plain Markdown files on the host filesystem, not rows in a database.
+
+Per chat, TeleCode keeps:
 
 - a short readable per-thread `.md` handoff file
 - `LATEST.md` as the stable latest pointer
 - `latest.json` as machine-readable metadata
 
-This makes it easy for users to find and reopen Telegram-driven work later.
+This keeps exports easy to find, back up, search, and open without special tooling.

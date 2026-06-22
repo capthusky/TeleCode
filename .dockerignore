@@ -8,3 +8,5 @@ node_modules
 tmp
 temp
 private-notes
+data/
+docker-compose.override.yml

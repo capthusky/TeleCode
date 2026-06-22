@@ -79,7 +79,7 @@
       ],
       "parameters": {
         "method": "POST",
-        "url": "={{(($env.CODEX_TELEGRAM_BRIDGE_URL || 'http://host.docker.internal:8787').replace(/\\/$/, '')) + '/telegram-task'}}",
+        "url": "={{(($env.TELECODE_BRIDGE_URL || $env.CODEX_TELEGRAM_BRIDGE_URL || 'http://host.docker.internal:8787').replace(/\\/$/, '')) + '/telegram-task'}}",
         "sendBody": true,
         "specifyBody": "json",
         "jsonBody": "={{ JSON.stringify({ chatId: $json.chatId, userId: $json.userId, messageId: $json.messageId, text: $json.text }) }}",
@@ -110,7 +110,7 @@
       ],
       "parameters": {
         "method": "POST",
-        "url": "={{$env.TELEGRAM_BOT_TOKEN ? ('https://api.telegram.org/bot' + $env.TELEGRAM_BOT_TOKEN + '/sendMessage') : ((($env.CODEX_TELEGRAM_BRIDGE_URL || 'http://host.docker.internal:8787').replace(/\\/$/, '')) + '/mock-telegram/sendMessage')}}",
+        "url": "={{$env.TELEGRAM_BOT_TOKEN ? ('https://api.telegram.org/bot' + $env.TELEGRAM_BOT_TOKEN + '/sendMessage') : ((($env.TELECODE_BRIDGE_URL || $env.CODEX_TELEGRAM_BRIDGE_URL || 'http://host.docker.internal:8787').replace(/\\/$/, '')) + '/mock-telegram/sendMessage')}}",
         "sendBody": true,
         "specifyBody": "json",
         "jsonBody": "={{ JSON.stringify({ chat_id: $json.chatId, text: $json.text }) }}",

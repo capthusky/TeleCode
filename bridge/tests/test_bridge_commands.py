@@ -40,6 +40,7 @@ class BridgeCommandTests(unittest.IsolatedAsyncioTestCase):
             history_dir=root / "history",
             port=8787,
             state_dir=root / "state",
+            workspaces_file=root / "workspaces.json",
         )
         return FakeBridgeService(config)
 
