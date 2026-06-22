@@ -26,7 +26,7 @@ Minimum values you care about:
 Example:
 
 ```powershell
-powershell -ExecutionPolicy Bypass -File .\scripts\init-telecode.ps1 -PublicBaseUrl https://your-public-n8n-url -TelegramOwnerUserId 123456789 -Workspace 'repo=C:\Users\YourName\Desktop\Coding\repo' -Workspace 'docs=C:\Users\YourName\Documents'
+powershell -ExecutionPolicy Bypass -File .\scripts\init-telecode.ps1 -PublicBaseUrl https://n8n.example.com -TelegramOwnerUserId YOUR_TELEGRAM_USER_ID -Workspace 'repo=C:\workspaces\repo' -Workspace 'docs=C:\workspaces\docs'
 ```
 
 The initializer will create:
@@ -63,7 +63,7 @@ docker compose up -d
 Set the Telegram webhook to your public ingress URL:
 
 ```powershell
-powershell -ExecutionPolicy Bypass -File .\scripts\set-telecode-webhook.ps1 -BotToken <your-bot-token> -IngressWebhookUrl https://your-public-n8n-url/webhook/telecode-telegram-ingress
+powershell -ExecutionPolicy Bypass -File .\scripts\set-telecode-webhook.ps1 -BotToken <your-bot-token> -IngressWebhookUrl https://n8n.example.com/webhook/telecode-telegram-ingress
 ```
 
 ## 7. Smoke test

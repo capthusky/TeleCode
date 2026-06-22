@@ -69,7 +69,7 @@ TeleCode talks to the Codex CLI, not directly to the model provider.
 
 In practice, that means TeleCode inherits whatever Codex configuration is already working in that environment. In v2, the bridge container persists Codex home in the `telecode_codex_home` Docker volume, so Codex auth and config survive restarts.
 
-So if your Codex CLI is configured to work through a proxy or alternative upstream, TeleCode is generally compatible with that because it is driving Codex rather than bypassing it. For example, if you have a working local Codex setup that uses a `9router` proxy and API key, TeleCode should use that same Codex-side configuration as long as the CLI itself works in the bridge environment.
+So if your Codex CLI is configured to work through a proxy or alternative upstream, TeleCode is generally compatible with that because it is driving Codex rather than bypassing it. For example, if you have a working local Codex setup that uses a local proxy or OpenAI-compatible gateway with its own API-key setup, TeleCode should use that same Codex-side configuration as long as the CLI itself works in the bridge environment.
 
 The practical rule is simple:
 
@@ -89,7 +89,7 @@ This repo now contains both:
 2. Run the initializer:
 
 ```powershell
-powershell -ExecutionPolicy Bypass -File .\scripts\init-telecode.ps1 -PublicBaseUrl https://your-public-n8n-url -TelegramOwnerUserId 123456789 -Workspace 'repo=C:\Users\YourName\Desktop\Coding\repo'
+powershell -ExecutionPolicy Bypass -File .\scripts\init-telecode.ps1 -PublicBaseUrl https://n8n.example.com -TelegramOwnerUserId YOUR_TELEGRAM_USER_ID -Workspace 'repo=C:\workspaces\repo'
 ```
 
 3. Build the stack:

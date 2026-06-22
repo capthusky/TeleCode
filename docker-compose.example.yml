@@ -11,10 +11,10 @@ services:
     environment:
       N8N_HOST: localhost
       N8N_PORT: 5678
-      WEBHOOK_URL: https://your-public-url
-      N8N_EDITOR_BASE_URL: https://your-public-url
-      GENERIC_TIMEZONE: Asia/Kuala_Lumpur
-      TELEGRAM_OWNER_USER_ID: "123456789"
+      WEBHOOK_URL: https://n8n.example.com
+      N8N_EDITOR_BASE_URL: https://n8n.example.com
+      GENERIC_TIMEZONE: UTC
+      TELEGRAM_OWNER_USER_ID: "YOUR_TELEGRAM_USER_ID"
       TELEGRAM_BOT_TOKEN: ""
       N8N_CALLBACK_SECRET: replace-me
       CODEX_TELEGRAM_BRIDGE_URL: http://host.docker.internal:8787

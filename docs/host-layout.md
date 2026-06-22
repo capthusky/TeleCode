@@ -40,7 +40,7 @@ Example JSON:
   "workspaces": {
     "repo": {
       "path": "/workspaces/repo",
-      "hostPath": "C:\\Users\\YourName\\Desktop\\Coding\\repo",
+      "hostPath": "C:\\workspaces\\repo",
       "description": "Main project repository"
     }
   }
@@ -54,7 +54,7 @@ services:
   telecode-bridge:
     volumes:
       - type: bind
-        source: 'C:\Users\YourName\Desktop\Coding\repo'
+        source: 'C:\workspaces\repo'
         target: '/workspaces/repo'
 ```
 

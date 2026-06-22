@@ -4,12 +4,12 @@
   "workspaces": {
     "repo": {
       "path": "/workspaces/repo",
-      "hostPath": "C:\\Users\\YourName\\Desktop\\Coding\\repo",
+      "hostPath": "C:\\workspaces\\repo",
       "description": "Main project repository"
     },
     "docs": {
       "path": "/workspaces/docs",
-      "hostPath": "C:\\Users\\YourName\\Documents",
+      "hostPath": "C:\\workspaces\\docs",
       "description": "General documents workspace"
     }
   }

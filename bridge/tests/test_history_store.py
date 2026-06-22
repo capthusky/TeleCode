@@ -7,7 +7,6 @@ import unittest
 
 from bridge.history_store import HistoryStore, ThreadHandoff, build_topic_slug, build_topic_title
 
-
 class HistoryStoreTests(unittest.TestCase):
     def test_store_writes_named_handoff_and_latest_pointer(self) -> None:
         with tempfile.TemporaryDirectory() as temp_dir:
@@ -50,11 +49,11 @@ class HistoryStoreTests(unittest.TestCase):
 
     def test_topic_slug_and_title_stay_short_and_readable(self) -> None:
         title = build_topic_title(
-            r"C:\Users\TestUser\Desktop\Coding\repo",
+            r"C:\workspaces\repo",
             "please inspect the failing printer allocation workbook and summarize what is broken",
         )
         slug = build_topic_slug(
-            r"C:\Users\TestUser\Desktop\Coding\repo",
+            r"C:\workspaces\repo",
             "please inspect the failing printer allocation workbook and summarize what is broken",
             "019ede83-6009-71c3-a172-fce67e81836a",
         )
@@ -63,7 +62,6 @@ class HistoryStoreTests(unittest.TestCase):
         self.assertLessEqual(len(slug) + 3, 30)
         self.assertIn("repo", slug)
         self.assertTrue(slug.endswith("81836a"))
-
 
 if __name__ == "__main__":
     unittest.main()

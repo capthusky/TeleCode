@@ -56,7 +56,7 @@ services:
   telecode-bridge:
     volumes:
       - type: bind
-        source: 'C:\Users\YourName\Desktop\Coding\repo'
+        source: 'C:\workspaces\repo'
         target: '/workspaces/repo'
 ```
 
