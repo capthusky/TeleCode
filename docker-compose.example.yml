@@ -1,0 +1,28 @@
+services:
+  telecode-n8n:
+    build:
+      context: .
+      dockerfile: docker/telecode-n8n/Dockerfile
+    image: your-dockerhub-user/telecode-n8n:latest
+    container_name: telecode-n8n
+    restart: unless-stopped
+    ports:
+      - "5678:5678"
+    environment:
+      N8N_HOST: localhost
+      N8N_PORT: 5678
+      WEBHOOK_URL: https://your-public-url
+      N8N_EDITOR_BASE_URL: https://your-public-url
+      GENERIC_TIMEZONE: Asia/Kuala_Lumpur
+      TELEGRAM_OWNER_USER_ID: "123456789"
+      TELEGRAM_BOT_TOKEN: ""
+      N8N_CALLBACK_SECRET: replace-me
+      CODEX_TELEGRAM_BRIDGE_URL: http://host.docker.internal:8787
+      TELECODE_AUTO_IMPORT: "1"
+    volumes:
+      - telecode_n8n_data:/home/node/.n8n
+    extra_hosts:
+      - "host.docker.internal:host-gateway"
+
+volumes:
+  telecode_n8n_data:

@@ -1,0 +1,203 @@
+{
+  "id": "telecodeIngress01",
+  "name": "TeleCode Ingress",
+  "active": true,
+  "isArchived": false,
+  "nodes": [
+    {
+      "id": "webhook",
+      "name": "Telegram Webhook",
+      "type": "n8n-nodes-base.webhook",
+      "typeVersion": 2.1,
+      "position": [
+        260,
+        300
+      ],
+      "webhookId": "telecode-telegram-ingress",
+      "parameters": {
+        "httpMethod": "POST",
+        "path": "telecode-telegram-ingress",
+        "responseMode": "onReceived",
+        "options": {}
+      }
+    },
+    {
+      "id": "extract",
+      "name": "Extract Telegram Update",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        500,
+        300
+      ],
+      "parameters": {
+        "jsCode": "const update = $json.body && typeof $json.body === 'object' && !Array.isArray($json.body) ? $json.body : $json;\nconst message = update.message || update.edited_message || update.channel_post || update.edited_channel_post;\nif (!message) return [];\nconst text = typeof message.text === 'string' && message.text.trim()\n  ? message.text.trim()\n  : (typeof message.caption === 'string' && message.caption.trim() ? message.caption.trim() : '');\nif (!text) return [];\nreturn [{ json: {\n  chatId: String(message.chat?.id ?? ''),\n  userId: String(message.from?.id ?? ''),\n  messageId: String(message.message_id ?? ''),\n  text,\n  updateType: Object.keys(update).find((key) => key.includes('message') || key.includes('post')) || 'unknown',\n  rawUpdate: update,\n} }];"
+      }
+    },
+    {
+      "id": "owner-if",
+      "name": "IF Owner Allowed",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 1,
+      "position": [
+        740,
+        300
+      ],
+      "parameters": {
+        "conditions": {
+          "string": [
+            {
+              "value1": "={{$env.TELEGRAM_OWNER_USER_ID || $json.userId}}",
+              "operation": "equal",
+              "value2": "={{$json.userId}}"
+            }
+          ]
+        }
+      }
+    },
+    {
+      "id": "access-denied",
+      "name": "Build Access Denied Reply",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        980,
+        460
+      ],
+      "parameters": {
+        "jsCode": "return [{ json: {\n  chatId: String($json.chatId || ''),\n  text: 'This TeleCode bot only accepts messages from the configured Telegram owner.',\n} }];"
+      }
+    },
+    {
+      "id": "bridge-request",
+      "name": "POST /telegram-task",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        980,
+        220
+      ],
+      "parameters": {
+        "method": "POST",
+        "url": "={{(($env.CODEX_TELEGRAM_BRIDGE_URL || 'http://host.docker.internal:8787').replace(/\\/$/, '')) + '/telegram-task'}}",
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={{ JSON.stringify({ chatId: $json.chatId, userId: $json.userId, messageId: $json.messageId, text: $json.text }) }}",
+        "options": {}
+      }
+    },
+    {
+      "id": "build-immediate-reply",
+      "name": "Build Immediate Reply",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        1220,
+        220
+      ],
+      "parameters": {
+        "jsCode": "const original = $items('Extract Telegram Update', 0, 0)[0]?.json ?? {};\nconst chatId = String(original.chatId || '');\nif ($json.accepted === false) {\n  return [{ json: { chatId, text: $json.error || 'Could not start the TeleCode task.' } }];\n}\nif ($json.mode === 'reset_only') {\n  return [{ json: { chatId, text: 'TeleCode conversation reset. Send a new message when you are ready.' } }];\n}\nreturn [];"
+      }
+    },
+    {
+      "id": "send-reply",
+      "name": "Send Telegram Reply",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        1460,
+        340
+      ],
+      "parameters": {
+        "method": "POST",
+        "url": "={{$env.TELEGRAM_BOT_TOKEN ? ('https://api.telegram.org/bot' + $env.TELEGRAM_BOT_TOKEN + '/sendMessage') : ((($env.CODEX_TELEGRAM_BRIDGE_URL || 'http://host.docker.internal:8787').replace(/\\/$/, '')) + '/mock-telegram/sendMessage')}}",
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={{ JSON.stringify({ chat_id: $json.chatId, text: $json.text }) }}",
+        "options": {}
+      }
+    }
+  ],
+  "connections": {
+    "Telegram Webhook": {
+      "main": [
+        [
+          {
+            "node": "Extract Telegram Update",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Extract Telegram Update": {
+      "main": [
+        [
+          {
+            "node": "IF Owner Allowed",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "IF Owner Allowed": {
+      "main": [
+        [
+          {
+            "node": "POST /telegram-task",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Build Access Denied Reply",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "POST /telegram-task": {
+      "main": [
+        [
+          {
+            "node": "Build Immediate Reply",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Build Immediate Reply": {
+      "main": [
+        [
+          {
+            "node": "Send Telegram Reply",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Build Access Denied Reply": {
+      "main": [
+        [
+          {
+            "node": "Send Telegram Reply",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "settings": {
+    "executionOrder": "v1"
+  },
+  "staticData": null,
+  "meta": null,
+  "pinData": {},
+  "tags": []
+}

@@ -1,0 +1,10 @@
+.git
+.gitignore
+bridge/.venv
+bridge/.state
+bridge/__pycache__
+bridge/tests/__pycache__
+node_modules
+tmp
+temp
+private-notes

@@ -1,0 +1,168 @@
+{
+  "id": "telecodeEvents01",
+  "name": "TeleCode Events",
+  "active": true,
+  "isArchived": false,
+  "nodes": [
+    {
+      "id": "webhook",
+      "name": "Bridge Events Webhook",
+      "type": "n8n-nodes-base.webhook",
+      "typeVersion": 2.1,
+      "position": [
+        240,
+        320
+      ],
+      "webhookId": "telecode-telegram-events",
+      "parameters": {
+        "httpMethod": "POST",
+        "path": "telecode-telegram-events",
+        "responseMode": "onReceived",
+        "options": {}
+      }
+    },
+    {
+      "id": "normalize",
+      "name": "Normalize Event Payload",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        500,
+        320
+      ],
+      "parameters": {
+        "jsCode": "const payload = $json.body && typeof $json.body === 'object' && !Array.isArray($json.body) ? $json.body : $json;\nconst headers = $json.headers || payload.headers || {};\nreturn [{ json: { ...payload, headers } }];"
+      }
+    },
+    {
+      "id": "secret-if",
+      "name": "IF Secret Valid",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 1,
+      "position": [
+        740,
+        320
+      ],
+      "parameters": {
+        "conditions": {
+          "string": [
+            {
+              "value1": "={{$json.headers['x-codex-bridge-secret'] || ''}}",
+              "operation": "equal",
+              "value2": "={{$env.N8N_CALLBACK_SECRET || ''}}"
+            }
+          ]
+        }
+      }
+    },
+    {
+      "id": "map",
+      "name": "Build Outbound Messages",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        980,
+        320
+      ],
+      "parameters": {
+        "jsCode": "const eventType = String($json.eventType || '');\nconst chatId = String($json.chatId || '');\nif (!chatId || eventType === 'task_interrupted') return [];\nlet text = '';\nif (eventType === 'task_accepted') {\n  text = 'Working on it...';\n} else if (eventType === 'assistant_message') {\n  text = String($json.text || '');\n} else if (eventType === 'task_completed') {\n  text = String($json.finalText || 'Done.');\n} else if (eventType === 'task_failed') {\n  text = `TeleCode task failed:\n${String($json.error || 'Unknown error')}`;\n} else {\n  return [];\n}\nif (!text) return [];\nreturn [{ json: { chatId, text } }];"
+      }
+    },
+    {
+      "id": "chunk",
+      "name": "Chunk Outbound Messages",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        1220,
+        320
+      ],
+      "parameters": {
+        "jsCode": "const maxLength = 3500;\nconst outputs = [];\nfor (const item of $input.all()) {\n  const chatId = String(item.json.chatId || '');\n  const text = String(item.json.text || '');\n  if (!chatId || !text) continue;\n  for (let index = 0; index < text.length; index += maxLength) {\n    outputs.push({ json: { chatId, text: text.slice(index, index + maxLength) } });\n  }\n}\nreturn outputs;"
+      }
+    },
+    {
+      "id": "send",
+      "name": "Send Telegram Message",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        1460,
+        320
+      ],
+      "parameters": {
+        "method": "POST",
+        "url": "={{$env.TELEGRAM_BOT_TOKEN ? ('https://api.telegram.org/bot' + $env.TELEGRAM_BOT_TOKEN + '/sendMessage') : ((($env.CODEX_TELEGRAM_BRIDGE_URL || 'http://host.docker.internal:8787').replace(/\\/$/, '')) + '/mock-telegram/sendMessage')}}",
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={{ JSON.stringify({ chat_id: $json.chatId, text: $json.text }) }}",
+        "options": {}
+      }
+    }
+  ],
+  "connections": {
+    "Bridge Events Webhook": {
+      "main": [
+        [
+          {
+            "node": "Normalize Event Payload",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Normalize Event Payload": {
+      "main": [
+        [
+          {
+            "node": "IF Secret Valid",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "IF Secret Valid": {
+      "main": [
+        [
+          {
+            "node": "Build Outbound Messages",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        []
+      ]
+    },
+    "Build Outbound Messages": {
+      "main": [
+        [
+          {
+            "node": "Chunk Outbound Messages",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Chunk Outbound Messages": {
+      "main": [
+        [
+          {
+            "node": "Send Telegram Message",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "settings": {
+    "executionOrder": "v1"
+  },
+  "staticData": null,
+  "meta": null,
+  "pinData": {},
+  "tags": []
+}
