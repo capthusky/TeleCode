@@ -20,6 +20,62 @@ TeleCode v2 is designed around:
 - host-mounted Markdown handoffs
 - host-mounted workspace aliases
 
+## What TeleCode actually is
+
+TeleCode is mainly an orchestration layer around Codex itself.
+
+It does not replace Codex model configuration or invent a separate model gateway. Instead, it:
+
+- receives messages from Telegram through `n8n`
+- decides whether to continue, interrupt, stop, or reset a Codex thread
+- passes the task into `codex app-server --stdio`
+- stores readable handoff files on disk
+- sends assistant-visible progress and final answers back to Telegram
+
+That makes this repo especially useful when you already have a Codex setup that works and you want to add:
+
+- Telegram control
+- persistent chat behavior
+- interrupt and replace behavior
+- exported handoff history
+- workspace alias routing
+
+## How threads work
+
+TeleCode keeps one persistent Codex thread per Telegram chat by default.
+
+- A normal message continues the same thread.
+- `/stop` interrupts the active run immediately, but keeps the same thread alive for the next message.
+- `/new` interrupts if needed, exports the handoff, deletes the old Codex thread, and makes the next normal message start a fresh thread.
+- If a second Telegram message arrives while Codex is still working, TeleCode interrupts the older run and replaces it with the newer one in the same thread.
+
+This gives Telegram a more natural chat feel while still letting Codex behave like a persistent working session instead of a stateless one-off command runner.
+
+## How handoffs work
+
+TeleCode writes plain Markdown handoff files to the host filesystem so you can reopen or review the work later without scraping a database.
+
+Per Telegram chat, TeleCode keeps:
+
+- a readable per-thread handoff file such as `chat-<chatId>/<short-topic>.md`
+- `LATEST.md` as the stable latest pointer
+- `latest.json` as machine-readable metadata
+
+The handoff file is meant to be easy to browse in Explorer and easy to pass back into Codex later if you want to continue the work manually in the UI or another session.
+
+## How this relates to Codex config, proxies, and API keys
+
+TeleCode talks to the Codex CLI, not directly to the model provider.
+
+In practice, that means TeleCode inherits whatever Codex configuration is already working in that environment. In v2, the bridge container persists Codex home in the `telecode_codex_home` Docker volume, so Codex auth and config survive restarts.
+
+So if your Codex CLI is configured to work through a proxy or alternative upstream, TeleCode is generally compatible with that because it is driving Codex rather than bypassing it. For example, if you have a working local Codex setup that uses a `9router` proxy and API key, TeleCode should use that same Codex-side configuration as long as the CLI itself works in the bridge environment.
+
+The practical rule is simple:
+
+- if `codex` works in the environment where TeleCode runs, TeleCode can usually use it
+- if you need to change provider, proxy, endpoint, or API-key behavior, that is usually a Codex configuration concern rather than a TeleCode application concern
+
 ## Current status
 
 This repo now contains both:
