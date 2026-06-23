@@ -33,7 +33,7 @@ TeleCode keeps one persistent Codex thread per Telegram chat by default.
 
 ## Workspace behavior
 
-TeleCode v2 prefers explicit aliases rather than arbitrary raw host paths.
+TeleCode v2 prefers explicit aliases rather than arbitrary raw host paths. By default, plain Telegram messages stay in the neutral workspace unless a default workspace was intentionally configured.
 
 Examples:
 

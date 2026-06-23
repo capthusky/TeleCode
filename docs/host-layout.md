@@ -36,7 +36,7 @@ Example JSON:
 ```json
 {
   "version": 1,
-  "defaultWorkspace": "repo",
+  "defaultWorkspace": null,
   "workspaces": {
     "repo": {
       "path": "/workspaces/repo",

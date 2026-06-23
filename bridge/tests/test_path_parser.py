@@ -82,6 +82,21 @@ class PathParserTests(unittest.TestCase):
         self.assertEqual(result.workspace_alias, "repo")
         self.assertEqual(result.prompt, "run the tests")
 
+    def test_message_stays_neutral_when_workspaces_have_no_default(self) -> None:
+        store = WorkspaceStore.from_mapping(
+            {
+                "workspaces": {
+                    "repo": {"path": "/workspaces/repo"},
+                    "docs": {"path": "/workspaces/docs"},
+                }
+            }
+        )
+
+        result = parse_task_text("run the tests", store)
+        self.assertIsNone(result.cwd)
+        self.assertIsNone(result.workspace_alias)
+        self.assertEqual(result.prompt, "run the tests")
+
     def test_missing_folder_is_rejected(self) -> None:
         missing = Path(tempfile.gettempdir()) / "definitely-missing-codex-folder"
         text = f'inspect "{missing}" and summarize it'

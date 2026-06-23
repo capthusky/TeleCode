@@ -112,7 +112,7 @@ docker compose up -d
 
 ## Workspace syntax
 
-TeleCode v2 supports explicit workspace aliases inside Telegram messages.
+TeleCode v2 supports explicit workspace aliases inside Telegram messages. By default, plain messages stay in the neutral workspace unless you intentionally configure `-DefaultWorkspace`.
 
 Example:
 
@@ -121,6 +121,8 @@ inspect @repo and summarize the failing tests
 ```
 
 Useful commands:
+
+If you want plain messages to always target one workspace, you can still opt in during setup with `-DefaultWorkspace repo`.
 
 - `/new` - reset the conversation and start fresh on the next message
 - `/stop` - interrupt the active run but keep the same conversation

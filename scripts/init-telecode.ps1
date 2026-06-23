@@ -79,9 +79,6 @@ foreach ($spec in $Workspace) {
   $workspaces += Parse-WorkspaceSpec -Spec $spec
 }
 
-if (-not $DefaultWorkspace -and $workspaces.Count -gt 0) {
-  $DefaultWorkspace = $workspaces[0].Alias
-}
 
 $envPath = Join-Path $repoRoot '.env'
 if ((Test-Path -LiteralPath $envPath) -and -not $Force) {
@@ -142,6 +139,12 @@ Write-Host "- .env"
 Write-Host "- config/workspaces.json"
 if ($workspaces.Count -gt 0) {
   Write-Host "- docker-compose.override.yml"
+}
+Write-Host ""
+Write-Host "Workspace behavior:"
+Write-Host "- By default, Telegram messages stay in the neutral workspace unless you explicitly use @alias or pass -DefaultWorkspace."
+if ($DefaultWorkspace) {
+  Write-Host "- Default workspace enabled: @$DefaultWorkspace"
 }
 Write-Host ""
 Write-Host "Next steps:"

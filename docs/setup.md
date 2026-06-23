@@ -36,6 +36,10 @@ The initializer will create:
 - `docker-compose.override.yml` when workspaces are provided
 - host data folders under `data/`
 
+By default, the initializer leaves `defaultWorkspace` as `null`, so plain Telegram messages stay in the neutral workspace unless you explicitly use `@alias`. If you want the older behavior, pass `-DefaultWorkspace repo`.
+
+If you already have an existing TeleCode install with `defaultWorkspace` set to a repo alias, change it to `null` in `config/workspaces.json` and restart `telecode-bridge` before testing `/new`.
+
 ## 3. Build the stack
 
 ```powershell
