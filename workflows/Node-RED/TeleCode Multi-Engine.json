@@ -1,0 +1,412 @@
+[
+  {
+    "id": "1abdee84d4503975",
+    "type": "tab",
+    "label": "TeleCode Multi-Engine (Node-RED)",
+    "disabled": true,
+    "info": "Portable Node-RED edition of TeleCode. Configure Telegram and OpenAI credentials, environment variables, and the Codex bridge before enabling.",
+    "env": []
+  },
+  {
+    "id": "0b8f2abb9c9dd77a",
+    "type": "openaiApiKey",
+    "name": "Configure OpenAI API key"
+  },
+  {
+    "id": "a0dc35f3c5d5f185",
+    "type": "telegram bot",
+    "botname": "Configure Telegram bot token",
+    "usernames": "",
+    "chatids": "",
+    "baseapiurl": "",
+    "testenvironment": false,
+    "updatemode": "polling",
+    "pollinterval": 300,
+    "usesocks": false,
+    "sockshost": "",
+    "socksprotocol": "socks5",
+    "socksport": 6667,
+    "socksusername": "anonymous",
+    "sockspassword": "",
+    "bothost": "",
+    "botpath": "",
+    "localbothost": "0.0.0.0",
+    "localbotport": 8443,
+    "publicbotport": 8443,
+    "privatekey": "",
+    "certificate": "",
+    "useselfsignedcertificate": false,
+    "sslterminated": false,
+    "verboselogging": false
+  },
+  {
+    "id": "0a31c8bb274a4f12",
+    "type": "telegram receiver",
+    "z": "1abdee84d4503975",
+    "name": "TeleCode Telegram Receiver",
+    "bot": "a0dc35f3c5d5f185",
+    "saveDataDir": "",
+    "filterCommands": false,
+    "hasinput": false,
+    "inputs": 0,
+    "handleallupdates": false,
+    "handleprocessupdates": false,
+    "x": 170,
+    "y": 140,
+    "wires": [
+      [
+        "f18bdb5c7f224093"
+      ],
+      []
+    ]
+  },
+  {
+    "id": "f18bdb5c7f224093",
+    "type": "function",
+    "z": "1abdee84d4503975",
+    "name": "Normalize and Route Engine",
+    "func": "const p = msg.payload || {};\nconst chatId = String(p.chatId ?? p.chat?.id ?? p.from?.id ?? '');\nconst userId = String(p.from?.id ?? p.userId ?? p.chatId ?? '');\nconst messageId = String(p.messageId ?? p.message_id ?? Date.now());\nconst text = String(p.content ?? p.text ?? '').trim();\nconst ownerId = String(env.get('TELEGRAM_OWNER_USER_ID') || '').trim();\nif (ownerId && userId !== ownerId) return null;\nmsg.chatId = chatId;\nmsg.userId = userId;\nmsg.messageId = messageId;\nmsg.userText = text;\nif (!chatId) return null;\nconst engineKey = 'telecode_engine_' + chatId;\nconst awaitingKey = 'telecode_awaiting_engine_' + chatId;\nlet engine = flow.get(engineKey) || null;\nif (text === '/help') {\n  msg.payload = {\n    chatId,\n    type: 'message',\n    content: '📖 TeleCode commands:\\n\\n/start — show the AI engine selector\\n/engine — change the active AI engine\\n/status — show the selected engine and connection information\\n/new — clear the current chat history, or reset the Codex thread\\n/help — show this command list\\n\\nCodex Agent mode:\\n/stop — interrupt the active Codex task\\n/workspaces — list approved workspaces\\n/where — show the active workspace\\n\\nChoose option 1 for Ollama, 2 for OpenAI, or 3 for Codex Agent.'\n  };\n  return [msg, null, null, null];\n}\nconst menu = () => {\n  flow.set(awaitingKey, true);\n  msg.payload = { chatId, type: 'message', content: '🤖 Choose an AI mode:\\n\\n1  Ollama Chat — local Qwen3-VL 8B\\n2  OpenAI Chat — GPT-4o-mini\\n3  Codex Agent — GPT-5.6 Terra with tools\\n\\nReply with 1, 2, or 3. Use /engine anytime to change mode.' };\n  return [msg, null, null, null];\n};\nif (text === '/start' || text === '/engine') return menu();\nif (flow.get(awaitingKey) && /^(1|2|3)$/.test(text)) {\n  engine = text === '1' ? 'ollama_chat' : text === '2' ? 'openai_chat' : 'codex_agent';\n  flow.set(engineKey, engine);\n  flow.set(awaitingKey, false);\n  const labels = { ollama_chat: 'Ollama Chat · Qwen3-VL 8B', openai_chat: 'OpenAI Chat · GPT-4o-mini', codex_agent: 'Codex Agent · GPT-5.6 Terra' };\n  msg.payload = { chatId, type: 'message', content: '✅ Mode changed to ' + labels[engine] + '. Send a message to begin.' };\n  return [msg, null, null, null];\n}\nif (!engine) return menu();\nif (text === '/status') {\n  const bridgeUrl = env.get('CODEX_TELEGRAM_BRIDGE_URL') || 'http://127.0.0.1:8787';\n  msg.payload = { chatId, type: 'message', content: 'Active mode: ' + engine + (engine === 'codex_agent' ? '\\nBridge: ' + bridgeUrl : '') };\n  return [msg, null, null, null];\n}\nif (text === '/new' && engine !== 'codex_agent') {\n  flow.set('telecode_history_' + engine + '_' + chatId, []);\n  msg.payload = { chatId, type: 'message', content: 'Conversation history cleared for the active chat mode.' };\n  return [msg, null, null, null];\n}\nif (!text) {\n  msg.payload = { chatId, type: 'message', content: 'Send a text message. Image support will be added after the text routes are verified.' };\n  return [msg, null, null, null];\n}\nmsg.engine = engine;\nif (engine === 'ollama_chat') return [null, msg, null, null];\nif (engine === 'openai_chat') return [null, null, msg, null];\nreturn [null, null, null, msg];",
+    "outputs": 4,
+    "timeout": 0,
+    "noerr": 0,
+    "initialize": "",
+    "finalize": "",
+    "libs": [],
+    "x": 430,
+    "y": 140,
+    "wires": [
+      [
+        "4720c719f54a4d79"
+      ],
+      [
+        "5955229e2453473d"
+      ],
+      [
+        "a14682ec23644a21"
+      ],
+      [
+        "4740553b59124ee4"
+      ]
+    ]
+  },
+  {
+    "id": "5955229e2453473d",
+    "type": "function",
+    "z": "1abdee84d4503975",
+    "name": "Build Ollama Chat Request",
+    "func": "const key = 'telecode_history_ollama_chat_' + msg.chatId;\nconst history = flow.get(key) || [];\nconst messages = history.concat([{ role: 'user', content: msg.userText }]).slice(-12);\nconst baseUrl = env.get('OLLAMA_BASE_URL') || 'http://127.0.0.1:11434';\nconst model = env.get('OLLAMA_MODEL') || 'qwen3-vl:8b-instruct';\nmsg.historyKey = key;\nmsg.pendingMessages = messages;\nmsg.method = 'POST';\nmsg.url = baseUrl.replace(/\\/$/, '') + '/api/chat';\nmsg.headers = { 'Content-Type': 'application/json' };\nmsg.payload = { model, messages, stream: false };\nreturn msg;",
+    "outputs": 1,
+    "timeout": 0,
+    "noerr": 0,
+    "initialize": "",
+    "finalize": "",
+    "libs": [],
+    "x": 770,
+    "y": 220,
+    "wires": [
+      [
+        "bc3e8064219141d5"
+      ]
+    ]
+  },
+  {
+    "id": "bc3e8064219141d5",
+    "type": "http request",
+    "z": "1abdee84d4503975",
+    "name": "Ollama /api/chat",
+    "method": "use",
+    "ret": "obj",
+    "paytoqs": "ignore",
+    "url": "",
+    "tls": "",
+    "persist": false,
+    "proxy": "",
+    "insecureHTTPParser": false,
+    "authType": "",
+    "senderr": false,
+    "headers": [],
+    "x": 1030,
+    "y": 220,
+    "wires": [
+      [
+        "9b3f053fdf3c4011"
+      ]
+    ]
+  },
+  {
+    "id": "9b3f053fdf3c4011",
+    "type": "function",
+    "z": "1abdee84d4503975",
+    "name": "Extract Ollama Reply",
+    "func": "const answer = msg.payload?.message?.content ?? msg.payload?.response;\nif (!answer) { node.error('Unexpected Ollama response', msg); return null; }\nmsg.answer = String(answer);\nmsg.engineLabel = 'Ollama · Qwen3-VL 8B';\nreturn msg;",
+    "outputs": 1,
+    "timeout": 0,
+    "noerr": 0,
+    "initialize": "",
+    "finalize": "",
+    "libs": [],
+    "x": 1260,
+    "y": 220,
+    "wires": [
+      [
+        "a84a1a192f114508"
+      ]
+    ]
+  },
+  {
+    "id": "a14682ec23644a21",
+    "type": "function",
+    "z": "1abdee84d4503975",
+    "name": "Build OpenAI Chat Request",
+    "func": "const key = 'telecode_history_openai_chat_' + msg.chatId;\nconst history = flow.get(key) || [];\nconst messages = history.concat([{ role: 'user', content: msg.userText }]).slice(-12);\nconst model = env.get('OPENAI_CHAT_MODEL') || 'gpt-4o-mini';\nmsg.historyKey = key;\nmsg.pendingMessages = messages;\nmsg.params = { model, messages, max_tokens: 1200 };\nreturn msg;",
+    "outputs": 1,
+    "timeout": 0,
+    "noerr": 0,
+    "initialize": "",
+    "finalize": "",
+    "libs": [],
+    "x": 780,
+    "y": 300,
+    "wires": [
+      [
+        "eff7e1640f284d27"
+      ]
+    ]
+  },
+  {
+    "id": "eff7e1640f284d27",
+    "type": "openai",
+    "z": "1abdee84d4503975",
+    "name": "OpenAI GPT-4o-mini",
+    "api": "",
+    "creds": "0b8f2abb9c9dd77a",
+    "x": 1040,
+    "y": 300,
+    "wires": [
+      [
+        "0ddf7a819d514e15"
+      ]
+    ]
+  },
+  {
+    "id": "0ddf7a819d514e15",
+    "type": "function",
+    "z": "1abdee84d4503975",
+    "name": "Extract OpenAI Reply",
+    "func": "const answer = msg.payload?.response ?? msg.payload?.choices?.[0]?.message?.content;\nif (!answer) { node.error('Unexpected OpenAI response', msg); return null; }\nmsg.answer = String(answer);\nmsg.engineLabel = 'OpenAI · GPT-4o-mini';\nreturn msg;",
+    "outputs": 1,
+    "timeout": 0,
+    "noerr": 0,
+    "initialize": "",
+    "finalize": "",
+    "libs": [],
+    "x": 1270,
+    "y": 300,
+    "wires": [
+      [
+        "a84a1a192f114508"
+      ]
+    ]
+  },
+  {
+    "id": "a84a1a192f114508",
+    "type": "function",
+    "z": "1abdee84d4503975",
+    "name": "Store Chat History and Format",
+    "func": "const history = (msg.pendingMessages || []).concat([{ role: 'assistant', content: msg.answer }]).slice(-12);\nflow.set(msg.historyKey, history);\nmsg.payload = { chatId: msg.chatId, type: 'message', content: '🤖 ' + msg.engineLabel + '\\n\\n' + msg.answer };\nreturn msg;",
+    "outputs": 1,
+    "timeout": 0,
+    "noerr": 0,
+    "initialize": "",
+    "finalize": "",
+    "libs": [],
+    "x": 1510,
+    "y": 260,
+    "wires": [
+      [
+        "4720c719f54a4d79"
+      ]
+    ]
+  },
+  {
+    "id": "4740553b59124ee4",
+    "type": "function",
+    "z": "1abdee84d4503975",
+    "name": "Build Codex Agent Task",
+    "func": "msg.method = 'POST';\nconst baseUrl = env.get('CODEX_TELEGRAM_BRIDGE_URL') || 'http://127.0.0.1:8787';\nmsg.url = baseUrl.replace(/\\/$/, '') + '/telegram-task';\nmsg.headers = { 'Content-Type': 'application/json' };\nconst secret = env.get('TELECODE_BRIDGE_SECRET');\nif (secret) msg.headers['X-TeleCode-Secret'] = secret;\nmsg.payload = {\n  chatId: msg.chatId,\n  userId: msg.userId,\n  messageId: msg.messageId,\n  text: msg.userText,\n  model: env.get('CODEX_MODEL') || 'gpt-5.6-terra',\n  effort: env.get('CODEX_REASONING_EFFORT') || 'medium'\n};\nreturn msg;",
+    "outputs": 1,
+    "timeout": 0,
+    "noerr": 0,
+    "initialize": "",
+    "finalize": "",
+    "libs": [],
+    "x": 760,
+    "y": 380,
+    "wires": [
+      [
+        "c153067997244424"
+      ]
+    ]
+  },
+  {
+    "id": "c153067997244424",
+    "type": "http request",
+    "z": "1abdee84d4503975",
+    "name": "POST Codex Bridge",
+    "method": "use",
+    "ret": "obj",
+    "paytoqs": "ignore",
+    "url": "",
+    "tls": "",
+    "persist": false,
+    "proxy": "",
+    "insecureHTTPParser": false,
+    "authType": "",
+    "senderr": false,
+    "headers": [],
+    "x": 1020,
+    "y": 380,
+    "wires": [
+      [
+        "45676a47ab334e3a"
+      ]
+    ]
+  },
+  {
+    "id": "45676a47ab334e3a",
+    "type": "function",
+    "z": "1abdee84d4503975",
+    "name": "Format Codex Acknowledgement",
+    "func": "const r = msg.payload || {};\nconst text = r.accepted ? '🛠 Codex Agent accepted the task. Run ID: ' + (r.runId || 'pending') : '⚠️ Codex Agent could not start: ' + (r.error || 'Bridge unavailable');\nmsg.payload = { chatId: msg.chatId, type: 'message', content: text };\nreturn msg;",
+    "outputs": 1,
+    "timeout": 0,
+    "noerr": 0,
+    "initialize": "",
+    "finalize": "",
+    "libs": [],
+    "x": 1300,
+    "y": 380,
+    "wires": [
+      [
+        "4720c719f54a4d79"
+      ]
+    ]
+  },
+  {
+    "id": "b761db0acb2a4603",
+    "type": "http in",
+    "z": "1abdee84d4503975",
+    "name": "Codex Bridge Events",
+    "url": "/telecode-node-red/events",
+    "method": "post",
+    "upload": false,
+    "swaggerDoc": "",
+    "x": 180,
+    "y": 500,
+    "wires": [
+      [
+        "27f38e981a7e4858"
+      ]
+    ]
+  },
+  {
+    "id": "27f38e981a7e4858",
+    "type": "function",
+    "z": "1abdee84d4503975",
+    "name": "Verify and Format Bridge Event",
+    "func": "const secret = env.get('TELECODE_BRIDGE_SECRET') || '';\nconst supplied = String(msg.req?.headers?.['x-telecode-secret'] || msg.req?.headers?.['x-codex-bridge-secret'] || '');\nif (secret && supplied !== secret) {\n  msg.statusCode = 401;\n  msg.payload = { ok: false };\n  return [null, msg];\n}\nconst event = msg.payload || {};\nconst text = event.text ?? event.finalText ?? event.error;\nif (!event.chatId || !text || event.eventType === 'task_interrupted') {\n  msg.statusCode = 204;\n  msg.payload = '';\n  return [null, msg];\n}\nconst telegram = { _msgid: msg._msgid, payload: { chatId: String(event.chatId), type: 'message', content: String(text) } };\nmsg.statusCode = 204;\nmsg.payload = '';\nreturn [telegram, msg];",
+    "outputs": 2,
+    "timeout": 0,
+    "noerr": 0,
+    "initialize": "",
+    "finalize": "",
+    "libs": [],
+    "x": 470,
+    "y": 500,
+    "wires": [
+      [
+        "4720c719f54a4d79"
+      ],
+      [
+        "f133cd74cbf343ae"
+      ]
+    ]
+  },
+  {
+    "id": "f133cd74cbf343ae",
+    "type": "http response",
+    "z": "1abdee84d4503975",
+    "name": "Bridge HTTP Response",
+    "statusCode": "",
+    "headers": {},
+    "x": 760,
+    "y": 520,
+    "wires": []
+  },
+  {
+    "id": "4720c719f54a4d79",
+    "type": "telegram sender",
+    "z": "1abdee84d4503975",
+    "name": "Send TeleCode Reply",
+    "bot": "a0dc35f3c5d5f185",
+    "haserroroutput": false,
+    "outputs": 1,
+    "x": 1750,
+    "y": 340,
+    "wires": [
+      []
+    ]
+  },
+  {
+    "id": "c103bcff9477410e",
+    "type": "catch",
+    "z": "1abdee84d4503975",
+    "name": "Catch TeleCode Errors",
+    "scope": null,
+    "uncaught": false,
+    "x": 190,
+    "y": 620,
+    "wires": [
+      [
+        "9ecb1be65885419f"
+      ]
+    ]
+  },
+  {
+    "id": "9ecb1be65885419f",
+    "type": "function",
+    "z": "1abdee84d4503975",
+    "name": "Redact Error for Debug",
+    "func": "const message = String(msg.error?.message || 'Unknown TeleCode error').replace(/(Bearer\\s+|sk-)[A-Za-z0-9._-]+/g, '$1[REDACTED]');\nmsg.payload = { error: message, source: msg.error?.source?.name || 'unknown' };\nreturn msg;",
+    "outputs": 1,
+    "timeout": 0,
+    "noerr": 0,
+    "initialize": "",
+    "finalize": "",
+    "libs": [],
+    "x": 440,
+    "y": 620,
+    "wires": [
+      [
+        "e270c092ef264793"
+      ]
+    ]
+  },
+  {
+    "id": "e270c092ef264793",
+    "type": "debug",
+    "z": "1abdee84d4503975",
+    "name": "TeleCode Errors",
+    "active": true,
+    "tosidebar": true,
+    "console": false,
+    "tostatus": false,
+    "complete": "payload",
+    "targetType": "msg",
+    "statusVal": "",
+    "statusType": "auto",
+    "x": 670,
+    "y": 620,
+    "wires": []
+  }
+]

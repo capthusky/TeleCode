@@ -1,5 +1,6 @@
 .env
 .env.*
+!bridge/.env.node-red.example
 .n8n/
 credentials*.json
 *.sqlite

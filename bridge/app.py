@@ -35,6 +35,8 @@ class TelegramTaskRequest(BaseModel):
     userId: str | int
     messageId: str | int
     text: str
+    model: str | None = None
+    effort: str | None = None
 
 
 class TelegramTaskResponse(BaseModel):
@@ -81,8 +83,14 @@ class BridgeConfig:
         )
         return cls(
             owner_user_id=str(os.getenv("TELEGRAM_OWNER_USER_ID", "")).strip(),
-            callback_url=str(os.getenv("N8N_CALLBACK_URL", "")).strip(),
-            callback_secret=str(os.getenv("N8N_CALLBACK_SECRET", "")).strip(),
+            callback_url=str(
+                os.getenv("TELECODE_CALLBACK_URL")
+                or os.getenv("N8N_CALLBACK_URL", "")
+            ).strip(),
+            callback_secret=str(
+                os.getenv("TELECODE_CALLBACK_SECRET")
+                or os.getenv("N8N_CALLBACK_SECRET", "")
+            ).strip(),
             cli_path=str(os.getenv("CODEX_CLI_PATH", "codex")).strip(),
             launch_cwd=launch_cwd,
             history_dir=history_dir,
@@ -527,6 +535,8 @@ class BridgeService:
                 str(request.chatId),
                 str(request.messageId),
                 parsed,
+                model=request.model,
+                effort=request.effort,
             )
         except Exception as exc:  # noqa: BLE001
             LOGGER.exception("Failed to start Codex turn")
@@ -596,6 +606,9 @@ class BridgeService:
         chat_id: str,
         client_message_id: str,
         parsed: ParsedTask,
+        *,
+        model: str | None = None,
+        effort: str | None = None,
     ) -> tuple[str, str, bool]:
         interrupted_previous = False
         async with self.op_lock:
@@ -605,7 +618,10 @@ class BridgeService:
                 await self._interrupt_active_turn_locked()
 
             if self.saved_thread_id is None:
-                thread_response = await self.client.request("thread/start", {})
+                thread_params: dict[str, Any] = {}
+                if model:
+                    thread_params["model"] = model
+                thread_response = await self.client.request("thread/start", thread_params)
                 thread = thread_response["thread"]
                 self.saved_thread_id = thread["id"]
                 self.loaded_thread_id = thread["id"]
@@ -645,6 +661,10 @@ class BridgeService:
                 "clientUserMessageId": client_message_id,
                 "input": [{"type": "text", "text": parsed.prompt}],
             }
+            if model:
+                turn_params["model"] = model
+            if effort:
+                turn_params["effort"] = effort
             if turn_cwd:
                 turn_params["cwd"] = turn_cwd
 
@@ -849,7 +869,7 @@ class BridgeService:
 
     async def _emit_callback(self, payload: dict[str, Any]) -> None:
         if not self.config.callback_url:
-            LOGGER.warning("Skipping callback because N8N_CALLBACK_URL is not configured: %s", payload)
+            LOGGER.warning("Skipping callback because TELECODE_CALLBACK_URL is not configured: %s", payload)
             return
 
         headers = {"x-codex-bridge-secret": self.config.callback_secret}

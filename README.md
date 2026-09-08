@@ -1,155 +1,149 @@
 # TeleCode
 
-TeleCode gives you a Telegram front-end for Codex.
+TeleCode gives Codex a Telegram front end. Send a task from your phone, continue a persistent Codex thread, interrupt or reset work, select an approved workspace, and receive clean progress and final answers in Telegram.
 
-A Telegram message comes into `n8n`, TeleCode hands it to Codex, and the bot sends clean assistant updates and a final answer back to the same chat. You keep persistent thread behavior, interruption, and readable Markdown handoff files without exposing raw reasoning or tool chatter.
+TeleCode ships with two orchestration editions. Choose the one that fits your automation stack.
 
-## TeleCode v2 goal
+| Edition | Best for | Runtime | Included workflow |
+| --- | --- | --- | --- |
+| **n8n** | Compose-first deployments and existing n8n users | n8n, PostgreSQL, and the bridge in Docker | Two n8n workflow exports |
+| **Node-RED** | Local automation, Ollama users, and visual multi-engine routing | Node-RED plus a local or separately hosted bridge | One importable multi-engine flow |
 
-The preferred TeleCode v2 runtime is:
+Both editions use the same FastAPI bridge and `codex app-server --stdio` integration. Run one Telegram receiver for a bot token at a time so Telegram updates are consumed by only one edition.
 
-- one-time setup with `init-telecode.ps1`
-- then normal operation with `docker compose up -d`
+## Features
 
-TeleCode v2 is designed around:
+- persistent Codex thread per Telegram chat
+- interrupt-and-replace behavior when a newer task arrives
+- `/stop` to interrupt work while keeping the thread
+- `/new` to export the handoff and start a fresh thread
+- approved workspace aliases such as `@repo`
+- Markdown handoffs with `LATEST.md` and machine-readable metadata
+- configurable Codex model and reasoning effort
+- clean Telegram callbacks without raw reasoning or tool chatter
+- owner user ID restriction
+- shared callback secret support
 
-- `n8n` in Docker
-- PostgreSQL in Docker
-- the TeleCode bridge in Docker
-- Codex CLI inside the bridge container
-- host-mounted Markdown handoffs
-- host-mounted workspace aliases
+The Node-RED edition also adds an engine selector:
 
-## What TeleCode actually is
+1. Ollama Chat using local inference
+2. OpenAI Chat using `gpt-4o-mini` by default
+3. Codex Agent using `gpt-5.6-terra` by default, with tools and workspace access
 
-TeleCode is mainly an orchestration layer around Codex itself.
+## Choose an installation
 
-It does not replace Codex model configuration or invent a separate model gateway. Instead, it:
+### n8n edition
 
-- receives messages from Telegram through `n8n`
-- decides whether to continue, interrupt, stop, or reset a Codex thread
-- passes the task into `codex app-server --stdio`
-- stores readable handoff files on disk
-- sends assistant-visible progress and final answers back to Telegram
+Use the n8n edition for the packaged Docker Compose stack with PostgreSQL and automatic workflow import.
 
-That makes this repo especially useful when you already have a Codex setup that works and you want to add:
-
-- Telegram control
-- persistent chat behavior
-- interrupt and replace behavior
-- exported handoff history
-- workspace alias routing
-
-## How threads work
-
-TeleCode keeps one persistent Codex thread per Telegram chat by default.
-
-- A normal message continues the same thread.
-- `/stop` interrupts the active run immediately, but keeps the same thread alive for the next message.
-- `/new` interrupts if needed, exports the handoff, deletes the old Codex thread, and makes the next normal message start a fresh thread.
-- If a second Telegram message arrives while Codex is still working, TeleCode interrupts the older run and replaces it with the newer one in the same thread.
-
-This gives Telegram a more natural chat feel while still letting Codex behave like a persistent working session instead of a stateless one-off command runner.
-
-## How handoffs work
-
-TeleCode writes plain Markdown handoff files to the host filesystem so you can reopen or review the work later without scraping a database.
-
-Per Telegram chat, TeleCode keeps:
-
-- a readable per-thread handoff file such as `chat-<chatId>/<short-topic>.md`
-- `LATEST.md` as the stable latest pointer
-- `latest.json` as machine-readable metadata
-
-The handoff file is meant to be easy to browse in Explorer and easy to pass back into Codex later if you want to continue the work manually in the UI or another session.
-
-## How this relates to Codex config, proxies, and API keys
-
-TeleCode talks to the Codex CLI, not directly to the model provider.
-
-In practice, that means TeleCode inherits whatever Codex configuration is already working in that environment. In v2, the bridge container persists Codex home in the `telecode_codex_home` Docker volume, so Codex auth and config survive restarts.
-
-So if your Codex CLI is configured to work through a proxy or alternative upstream, TeleCode is generally compatible with that because it is driving Codex rather than bypassing it. For example, if you have a working local Codex setup that uses a local proxy or OpenAI-compatible gateway with its own API-key setup, TeleCode should use that same Codex-side configuration as long as the CLI itself works in the bridge environment.
-
-The practical rule is simple:
-
-- if `codex` works in the environment where TeleCode runs, TeleCode can usually use it
-- if you need to change provider, proxy, endpoint, or API-key behavior, that is usually a Codex configuration concern rather than a TeleCode application concern
-
-## Current status
-
-This repo now contains both:
-
-- a v1 hybrid implementation that runs the bridge locally on Windows
-- a v2 Compose-first architecture scaffold for the portable product direction
-
-## Recommended v2 quick start
-
-1. Copy [`.env.example`](./.env.example) to `.env`, or let the init script create it.
-2. Run the initializer:
+1. Run the initializer:
 
 ```powershell
 powershell -ExecutionPolicy Bypass -File .\scripts\init-telecode.ps1 -PublicBaseUrl https://n8n.example.com -TelegramOwnerUserId YOUR_TELEGRAM_USER_ID -Workspace 'repo=C:\workspaces\repo'
 ```
 
-3. Build the stack:
+2. Build and authenticate Codex:
 
 ```powershell
 docker compose build
-```
-
-4. Authenticate Codex once inside the bridge container:
-
-```powershell
 docker compose run --rm telecode-bridge codex
 ```
 
-5. Start everything:
+3. Start the stack:
 
 ```powershell
 docker compose up -d
 ```
 
-## Workspace syntax
+See [the complete n8n setup guide](./docs/setup.md).
 
-TeleCode v2 supports explicit workspace aliases inside Telegram messages. By default, plain messages stay in the neutral workspace unless you intentionally configure `-DefaultWorkspace`.
+### Node-RED edition
 
-Example:
+Use the Node-RED edition when you already run Node-RED or want one Telegram bot that can switch among Ollama, OpenAI, and Codex.
 
-```text
-inspect @repo and summarize the failing tests
+1. Install `node-red-contrib-telegrambot` and `node-red-contrib-openai`.
+2. Import [`TeleCode Multi-Engine.json`](./workflows/Node-RED/TeleCode%20Multi-Engine.json).
+3. Configure the Telegram and OpenAI credential nodes.
+4. Copy `bridge/.env.node-red.example` to `bridge/.env` and configure the owner, callback, and local paths.
+5. Start the bridge:
+
+```powershell
+.\scripts\start-telecode-bridge.ps1 -Background
 ```
 
-Useful commands:
+6. Enable the flow, send `/engine`, and choose `1`, `2`, or `3`.
 
-If you want plain messages to always target one workspace, you can still opt in during setup with `-DefaultWorkspace repo`.
+See [the complete Node-RED setup guide](./docs/setup-node-red.md).
 
-- `/new` - reset the conversation and start fresh on the next message
-- `/stop` - interrupt the active run but keep the same conversation
-- `/workspaces` - list configured workspace aliases
-- `/where` - show the current or most recent workspace
-- `/help` - show TeleCode command usage
+## How it works
 
-## Repo layout
+```mermaid
+flowchart LR
+    Telegram[Telegram] --> Choice{Choose an edition}
+    Choice --> N8N[n8n workflows]
+    Choice --> NodeRED[Node-RED multi-engine flow]
+    NodeRED --> Ollama[Ollama]
+    NodeRED --> OpenAI[OpenAI chat]
+    NodeRED --> Bridge[TeleCode bridge]
+    N8N --> Bridge
+    Bridge --> AppServer[Codex app-server]
+    AppServer --> Workspace[Approved workspace]
+    Bridge --> Handoffs[Markdown handoffs]
+    Bridge --> N8N
+    Bridge --> NodeRED
+    N8N --> Telegram
+    NodeRED --> Telegram
+```
 
-- [`docker-compose.yml`](./docker-compose.yml) - main v2 runtime stack
-- [`config/workspaces.example.json`](./config/workspaces.example.json) - sample workspace alias config
-- [`scripts/init-telecode.ps1`](./scripts/init-telecode.ps1) - one-time setup helper
-- [`bridge/`](./bridge) - FastAPI bridge, path parsing, history export, tests
-- [`workflows/Utilities/`](./workflows/Utilities) - exact n8n workflow exports for TeleCode ingress and events
-- [`docs/`](./docs) - architecture, host layout, setup, and legacy notes
+TeleCode is an orchestration layer around Codex. It inherits the authentication, provider, proxy, endpoint, and API-key configuration of the Codex CLI in the environment where the bridge runs.
 
-## Included n8n flows
+## Thread and handoff behavior
 
-This repo includes the exact workflow exports used by TeleCode:
+A normal message continues the current Codex thread. A newer message interrupts active work and replaces it in the same thread. `/stop` interrupts without resetting. `/new` exports the current handoff, removes the saved thread association, and starts a fresh thread on the next task.
+
+Per Telegram chat, the bridge writes:
+
+- `chat-<chatId>/<short-topic>.md`
+- `LATEST.md`
+- `latest.json`
+
+## Commands
+
+| Command | Behavior |
+| --- | --- |
+| `/start` | Start the bot or show the Node-RED engine selector |
+| `/engine` | Select an engine in the Node-RED edition |
+| `/status` | Show Node-RED engine and bridge status |
+| `/new` | Reset conversation state |
+| `/stop` | Interrupt the active Codex turn |
+| `/workspaces` | List approved workspaces |
+| `/where` | Show the active workspace |
+| `/help` | Show command help |
+
+## Repository layout
+
+- [`bridge/`](./bridge) - shared FastAPI and Codex app-server bridge
+- [`workflows/Utilities/`](./workflows/Utilities) - n8n workflow exports
+- [`workflows/Node-RED/`](./workflows/Node-RED) - Node-RED multi-engine flow export
+- [`scripts/init-telecode.ps1`](./scripts/init-telecode.ps1) - n8n/Compose initializer
+- [`scripts/start-telecode-bridge.ps1`](./scripts/start-telecode-bridge.ps1) - local Windows bridge launcher
+- [`config/workspaces.example.json`](./config/workspaces.example.json) - container workspace example
+- [`config/workspaces.node-red.example.json`](./config/workspaces.node-red.example.json) - local Node-RED workspace example
+- [`docs/setup.md`](./docs/setup.md) - n8n setup
+- [`docs/setup-node-red.md`](./docs/setup-node-red.md) - Node-RED setup
+- [`docs/architecture.md`](./docs/architecture.md) - lifecycle and design
+- [`docs/docker.md`](./docs/docker.md) - images and runtime details
+- [`docs/setup-v1.md`](./docs/setup-v1.md) - legacy local bridge notes
+
+## Included workflows
+
+### n8n
 
 - [`TeleCode Ingress.json`](./workflows/Utilities/TeleCode%20Ingress.json)
 - [`TeleCode Events.json`](./workflows/Utilities/TeleCode%20Events.json)
 
-## Docs
+### Node-RED
 
-- [`docs/setup.md`](./docs/setup.md) - v2 Compose-first setup
-- [`docs/host-layout.md`](./docs/host-layout.md) - host folders, volumes, and workspace mapping
-- [`docs/architecture.md`](./docs/architecture.md) - system behavior and lifecycle
-- [`docs/docker.md`](./docs/docker.md) - image/build/runtime details
-- [`docs/setup-v1.md`](./docs/setup-v1.md) - legacy v1 local-bridge setup
+- [`TeleCode Multi-Engine.json`](./workflows/Node-RED/TeleCode%20Multi-Engine.json)
+
+Never commit Telegram bot tokens, OpenAI keys, Codex credentials, or populated `.env` files.

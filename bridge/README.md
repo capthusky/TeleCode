@@ -1,6 +1,6 @@
 # TeleCode Bridge
 
-The TeleCode bridge is the service that turns Telegram tasks into Codex turns and sends cleaned-up events back to `n8n`.
+The TeleCode bridge is the service that turns Telegram tasks into Codex turns and sends cleaned-up events back to either `n8n` or Node-RED.
 
 In TeleCode v2, the bridge is expected to run inside Docker together with Codex CLI. The older Windows-local bridge model is still documented as legacy setup, but it is no longer the preferred product direction.
 
@@ -15,7 +15,7 @@ In TeleCode v2, the bridge is expected to run inside Docker together with Codex 
 - resolves a workspace alias like `@repo` in v2/container mode
 - still accepts at most one direct Windows path in v1/local mode
 - writes plain Markdown handoff files to a host-mounted folder
-- posts normalized callback events back to `n8n`
+- posts normalized callback events back to the selected orchestration workflow
 
 ## Main HTTP endpoints
 
@@ -35,8 +35,8 @@ For local smoke tests without a real Telegram bot token, the bridge also exposes
 Preferred v2 environment variables:
 
 - `TELEGRAM_OWNER_USER_ID`
-- `N8N_CALLBACK_URL`
-- `N8N_CALLBACK_SECRET`
+- `TELECODE_CALLBACK_URL` (preferred shared name)
+- `TELECODE_CALLBACK_SECRET` (preferred shared name)
 - `CODEX_CLI_PATH`
 - `TELECODE_LAUNCH_CWD`
 - `TELECODE_HISTORY_DIR`
@@ -45,6 +45,7 @@ Preferred v2 environment variables:
 - `BRIDGE_PORT`
 
 The bridge still accepts a few older v1-compatible fallbacks such as `CODEX_LAUNCH_CWD` and `CODEX_TELEGRAM_HISTORY_DIR`, but new setups should use the `TELECODE_*` names.
+For compatibility, `N8N_CALLBACK_URL` and `N8N_CALLBACK_SECRET` remain valid fallbacks.
 
 ## Normal startup
 

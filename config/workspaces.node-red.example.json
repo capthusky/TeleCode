@@ -1,0 +1,10 @@
+{
+  "version": 1,
+  "defaultWorkspace": "repo",
+  "workspaces": {
+    "repo": {
+      "path": "C:\\workspaces\\repo",
+      "description": "Default local repository"
+    }
+  }
+}
